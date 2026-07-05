@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>🐪 Учет жирафов в зоопарке</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🦒 Учет жирафов в зоопарке</h1>
+            <p class="subtitle">Система автоматического подсчёта жирафов на изображениях</p>
+        </header>
+
+        <main>
+            <section class="upload-section">
+                <div class="upload-box" id="uploadBox">
+                    <div class="upload-content">
+                        <span class="upload-icon">📸</span>
+                        <h3>Загрузите изображение</h3>
+                        <p>Перетащите файл сюда или нажмите для выбора</p>
+                        <p class="formats">Поддерживаемые форматы: JPG, PNG, BMP, WebP</p>
+                        <input type="file" id="imageInput" accept="image/*" style="display: none;">
+                        <button class="btn btn-primary" onclick="document.getElementById('imageInput').click()">Выбрать файл</button>
+                    </div>
+                </div>
+                <div id="fileInfo" class="file-info" style="display: none;"></div>
+            </section>
+
+            <section class="controls-section">
+                <button id="processBtn" class="btn btn-success" disabled onclick="processImage()">
+                    🚀 Запустить обработку
+                </button>
+                <button class="btn btn-info" onclick="loadHistory()">📋 История</button>
+                <button class="btn btn-warning" onclick="exportReport()">📄 Экспорт PDF</button>
+                <button class="btn btn-danger" onclick="clearHistory()">🗑️ Очистить историю</button>
+            </section>
+
+            <section class="results-section" id="resultsSection" style="display: none;">
+                <h2>Результаты обработки</h2>
+                <div class="results-grid">
+                    <div class="result-card">
+                        <h3>Исходное изображение</h3>
+                        <img id="originalImage" src="" alt="Исходное изображение">
+                    </div>
+                    <div class="result-card">
+                        <h3>Обработанное изображение</h3>
+                        <img id="resultImage" src="" alt="Результат обработки">
+                    </div>
+                </div>
+                <div class="stats-card" id="statsCard">
+                    <div class="stat-item">
+                        <span class="stat-label">🦒 Найдено жирафов:</span>
+                        <span class="stat-value" id="giraffeCount">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">📦 Всего объектов:</span>
+                        <span class="stat-value" id="totalObjects">0</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">⏱️ Время обработки:</span>
+                        <span class="stat-value" id="processingTime">0 с</span>
+                    </div>
+                    <div class="stat-item">
+                        <span class="stat-label">🔍 Обнаруженные классы:</span>
+                        <span class="stat-value" id="detectedClasses">—</span>
+                    </div>
+                </div>
+            </section>
+
+            <section class="history-section" id="historySection" style="display: none;">
+                <h2>📋 История запросов</h2>
+                <div id="historyContent">
+                    <p>Загрузка истории...</p>
+                </div>
+            </section>
+        </main>
+
+        <footer>
+            <p>© 2026 МТУСИ — Производственная практика (Системы искусственного интеллекта)</p>
+            <p class="footer-note">Студент группы УБВТ2401-05 | Тема: Учет жирафов в зоопарке</p>
+        </footer>
+    </div>
+
+    <script>
+        let selectedFile = null;
+
+        // Drag and Drop
+        const uploadBox = document.getElementById('uploadBox');
+        const imageInput = document.getElementById('imageInput');
+
+        uploadBox.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadBox.classList.add('dragover');
+        });
+
+        uploadBox.addEventListener('dragleave', () => {
+            uploadBox.classList.remove('dragover');
+        });
+
+        uploadBox.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadBox.classList.remove('dragover');
+            const files = e.dataTransfer.files;
+            if (files.length > 0) {
+                handleFile(files[0]);
+            }
+        });
+
+        imageInput.addEventListener('change', (e) => {
+            if (e.target.files.length > 0) {
+                handleFile(e.target.files[0]);
+            }
+        });
+
+        function handleFile(file) {
+            const validTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/bmp', 'image/webp'];
+            if (!validTypes.includes(file.type)) {
+                alert('Пожалуйста, загрузите изображение в поддерживаемом формате.');
+                return;
+            }
+
+            selectedFile = file;
+            document.getElementById('fileInfo').style.display = 'block';
+            document.getElementById('fileInfo').innerHTML = `
+                <span>📎 ${file.name}</span>
+                <span>(${(file.size / 1024).toFixed(1)} KB)</span>
+            `;
+            document.getElementById('processBtn').disabled = false;
+            document.getElementById('resultsSection').style.display = 'none';
+        }
+
+        async function processImage() {
+            if (!selectedFile) return;
+
+            const processBtn = document.getElementById('processBtn');
+            processBtn.disabled = true;
+            processBtn.textContent = '⏳ Обработка...';
+
+            const formData = new FormData();
+            formData.append('image', selectedFile);
+
+            try {
+                const response = await fetch('/process', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.error) {
+                    alert('Ошибка: ' + data.error);
+                    return;
+                }
+
+                // Отображаем результаты
+                document.getElementById('resultsSection').style.display = 'block';
+                document.getElementById('originalImage').src = URL.createObjectURL(selectedFile);
+                document.getElementById('resultImage').src = data.result_image + '?' + Date.now();
+                document.getElementById('giraffeCount').textContent = data.giraffe_count;
+                document.getElementById('totalObjects').textContent = data.total_objects;
+                document.getElementById('processingTime').textContent = data.processing_time + ' с';
+
+                const classesStr = data.classes_detected.join(', ');
+                document.getElementById('detectedClasses').textContent = classesStr || '—';
+
+                // Показываем уведомление
+                if (data.giraffe_count === 0) {
+                    alert('🦒 Жирафы не обнаружены на изображении. Попробуйте другое фото.');
+                } else {
+                    alert(`🦒 Обнаружено ${data.giraffe_count} жираф(ов)!`);
+                }
+
+                // Скрываем историю
+                document.getElementById('historySection').style.display = 'none';
+
+            } catch (error) {
+                alert('Ошибка при обработке: ' + error.message);
+            } finally {
+                processBtn.disabled = false;
+                processBtn.textContent = '🚀 Запустить обработку';
+            }
+        }
+
+        async function loadHistory() {
+            const historySection = document.getElementById('historySection');
+            const historyContent = document.getElementById('historyContent');
+
+            historySection.style.display = 'block';
+            historyContent.innerHTML = '⏳ Загрузка...';
+
+            try {
+                const response = await fetch('/history');
+                const data = await response.json();
+
+                if (data.length === 0) {
+                    historyContent.innerHTML = '<p class="empty-history">📭 История запросов пуста</p>';
+                    return;
+                }
+
+                let html = `
+                    <div class="history-table-wrapper">
+                        <table class="history-table">
+                            <thead>
+                                <tr>
+                                    <th>№</th>
+                                    <th>Дата и время</th>
+                                    <th>Изображение</th>
+                                    <th>Жирафов</th>
+                                    <th>Объектов</th>
+                                    <th>Время</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                `;
+
+                data.slice().reverse().forEach((entry, index) => {
+                    html += `
+                        <tr>
+                            <td>${index + 1}</td>
+                            <td>${entry.timestamp || '—'}</td>
+                            <td>${entry.image_name || '—'}</td>
+                            <td><strong>${entry.giraffe_count || 0}</strong></td>
+                            <td>${entry.classes_detected ? entry.classes_detected.length : 0}</td>
+                            <td>${entry.processing_time || 0} с</td>
+                        </tr>
+                    `;
+                });
+
+                html += `
+                            </tbody>
+                        </table>
+                    </div>
+                `;
+
+                historyContent.innerHTML = html;
+
+            } catch (error) {
+                historyContent.innerHTML = '<p class="error-message">❌ Ошибка загрузки истории</p>';
+            }
+        }
+
+        async function clearHistory() {
+            if (!confirm('Вы уверены, что хотите очистить историю запросов?')) return;
+
+            try {
+                await fetch('/clear_history', { method: 'POST' });
+                alert('🗑️ История очищена');
+                if (document.getElementById('historySection').style.display !== 'none') {
+                    loadHistory();
+                }
+            } catch (error) {
+                alert('Ошибка при очистке истории');
+            }
+        }
+
+        async function exportReport() {
+            try {
+                window.open('/export_report', '_blank');
+            } catch (error) {
+                alert('Ошибка при экспорте отчёта');
+            }
+        }
+    </script>
+</body>
+</html>
